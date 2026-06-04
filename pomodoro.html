@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 番茄钟</title>
+<style>
+  :root {
+    --tomato: #e74c3c;
+    --tomato-dark: #c0392b;
+    --green: #2ecc71;
+    --green-dark: #27ae60;
+    --blue: #3498db;
+    --blue-dark: #2980b9;
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --surface2: #0f3460;
+    --text: #eee;
+    --text-dim: #999;
+    --radius: 16px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  /* 背景装饰 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle at 30% 30%, rgba(231,76,60,0.08) 0%, transparent 50%),
+                radial-gradient(circle at 70% 70%, rgba(46,204,113,0.05) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(52,152,219,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    width: 420px;
+    background: var(--surface);
+    border-radius: 24px;
+    padding: 40px 36px 32px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  /* ---------- 模式切换 ---------- */
+  .modes {
+    display: flex;
+    gap: 4px;
+    background: var(--surface2);
+    border-radius: 12px;
+    padding: 4px;
+    width: 100%;
+  }
+
+  .mode-btn {
+    flex: 1;
+    padding: 8px 4px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.25s;
+    letter-spacing: 0.5px;
+  }
+
+  .mode-btn:hover { color: var(--text); }
+  .mode-btn.active {
+    background: var(--tomato);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(231,76,60,0.35);
+  }
+
+  /* ---------- 环形计时器 ---------- */
+  .timer-ring {
+    position: relative;
+    width: 260px;
+    height: 260px;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--surface2);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--tomato);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    transition: stroke 0.4s;
+  }
+
+  .timer-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .time-display {
+    font-size: 56px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', 'Microsoft YaHei', monospace;
+    letter-spacing: 2px;
+    line-height: 1;
+  }
+
+  .phase-label {
+    font-size: 14px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    letter-spacing: 1px;
+  }
+
+  /* ---------- 按钮 ---------- */
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .btn {
+    border: none;
+    cursor: pointer;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .btn:active { transform: scale(0.92); }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+    background: var(--tomato);
+    color: #fff;
+    font-size: 24px;
+    box-shadow: 0 8px 24px rgba(231,76,60,0.4);
+  }
+  .btn-play:hover { background: var(--tomato-dark); transform: scale(1.05); }
+  .btn-play.running {
+    background: #f39c12;
+    box-shadow: 0 8px 24px rgba(243,156,18,0.4);
+  }
+  .btn-play.running:hover { background: #e67e22; }
+
+  .btn-small {
+    width: 44px;
+    height: 44px;
+    background: var(--surface2);
+    color: var(--text-dim);
+    font-size: 17px;
+  }
+  .btn-small:hover { color: #fff; background: #1a3a6e; }
+
+  /* ---------- 番茄计数 ---------- */
+  .tomatoes {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-height: 24px;
+  }
+
+  .tomato-dot {
+    font-size: 18px;
+    opacity: 0.3;
+    transition: all 0.3s;
+  }
+  .tomato-dot.earned {
+    opacity: 1;
+    animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  @keyframes popIn {
+    0% { transform: scale(0); }
+    100% { transform: scale(1); }
+  }
+
+  .session-count {
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+
+  /* ---------- 设置面板 ---------- */
+  .settings-toggle {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 4px 8px;
+    transition: all 0.2s;
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+  .settings-toggle:hover { color: #fff; transform: rotate(60deg); }
+
+  .settings-panel {
+    width: 100%;
+    background: var(--surface2);
+    border-radius: var(--radius);
+    padding: 20px;
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .settings-panel.open { display: flex; }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .setting-label {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  .setting-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .setting-input input {
+    width: 50px;
+    text-align: center;
+    background: var(--bg);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 4px 6px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+
+  .setting-input span {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  /* ---------- 通知弹窗 ---------- */
+  .toast {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: var(--surface);
+    color: var(--text);
+    padding: 14px 24px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 500;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    z-index: 100;
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+  .toast.break { border-color: rgba(46,204,113,0.3); }
+  .toast.work { border-color: rgba(231,76,60,0.3); }
+
+  /* ---------- 标题栏 ---------- */
+  .app-title {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-title .icon { font-size: 26px; }
+
+  /* 响应式 */
+  @media (max-width: 460px) {
+    .app {
+      width: 94vw;
+      padding: 28px 20px 24px;
+      border-radius: 20px;
+    }
+    .timer-ring { width: 220px; height: 220px; }
+    .time-display { font-size: 46px; }
+    .mode-btn { font-size: 11px; padding: 6px 2px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 标题 -->
+  <div class="app-title">
+    <span class="icon">🍅</span> 番茄钟
+  </div>
+
+  <!-- 模式切换 -->
+  <div class="modes">
+    <button class="mode-btn active" data-mode="work">🎯 专注</button>
+    <button class="mode-btn" data-mode="shortBreak">☕ 短休</button>
+    <button class="mode-btn" data-mode="longBreak">🌿 长休</button>
+  </div>
+
+  <!-- 环形计时器 -->
+  <div class="timer-ring">
+    <svg width="260" height="260" viewBox="0 0 260 260">
+      <circle class="ring-bg" cx="130" cy="130" r="120" />
+      <circle class="ring-progress" id="ring" cx="130" cy="130" r="120"
+              stroke-dasharray="753.98" stroke-dashoffset="0" />
+    </svg>
+    <div class="timer-text">
+      <div class="time-display" id="timer">25:00</div>
+      <div class="phase-label" id="phaseLabel">准备开始</div>
+    </div>
+  </div>
+
+  <!-- 控制按钮 -->
+  <div class="controls">
+    <button class="btn btn-small" id="btnReset" title="重置">⟳</button>
+    <button class="btn btn-play" id="btnPlay" title="开始 / 暂停">▶</button>
+    <button class="btn btn-small" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <!-- 番茄计数 -->
+  <div class="tomatoes" id="tomatoDots"></div>
+  <div class="session-count" id="sessionLabel">今日完成: 0 个番茄</div>
+</div>
+
+<!-- 通知提示 -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ==================== 番茄钟核心逻辑 ====================
+
+  const CIRCUMFERENCE = 2 * Math.PI * 120; // ≈753.98
+
+  // 预设时长 (秒)
+  const DURATIONS = {
+    work: 25 * 60,
+    shortBreak: 5 * 60,
+    longBreak: 15 * 60,
+  };
+
+  // 状态
+  let state = {
+    mode: 'work',           // 'work' | 'shortBreak' | 'longBreak'
+    timeLeft: DURATIONS.work,
+    totalTime: DURATIONS.work,
+    running: false,
+    intervalId: null,
+    sessionCount: 0,        // 今日完成的番茄数
+    sessions: [],           // 今日完成的 session 时间戳
+  };
+
+  // DOM 引用
+  const $timer = document.getElementById('timer');
+  const $phaseLabel = document.getElementById('phaseLabel');
+  const $ring = document.getElementById('ring');
+  const $btnPlay = document.getElementById('btnPlay');
+  const $btnReset = document.getElementById('btnReset');
+  const $btnSkip = document.getElementById('btnSkip');
+  const $modeBtns = document.querySelectorAll('.mode-btn');
+  const $tomatoDots = document.getElementById('tomatoDots');
+  const $sessionLabel = document.getElementById('sessionLabel');
+  const $toast = document.getElementById('toast');
+
+  // ==================== 本地存储 ====================
+  function saveState() {
+    const data = {
+      mode: state.mode,
+      timeLeft: state.timeLeft,
+      totalTime: state.totalTime,
+      running: false, // 不保存运行状态
+      sessionCount: state.sessionCount,
+      sessions: state.sessions,
+      date: new Date().toDateString(),
+    };
+    localStorage.setItem('pomodoro-state', JSON.stringify(data));
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem('pomodoro-state');
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      // 检查是否是同一天
+      if (data.date !== new Date().toDateString()) return false;
+      state.mode = data.mode || 'work';
+      state.timeLeft = data.timeLeft ?? DURATIONS.work;
+      state.totalTime = data.totalTime ?? DURATIONS.work;
+      state.sessionCount = data.sessionCount || 0;
+      state.sessions = data.sessions || [];
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ==================== 音效 ====================
+  function playAlarm() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // 用几个简单的音调模拟闹钟
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.3, ctx.currentTime + i * 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.2 + 0.5);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.2);
+        osc.stop(ctx.currentTime + i * 0.2 + 0.5);
+      });
+    } catch {
+      // 静默失败
+    }
+  }
+
+  function playClick() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 800;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.1);
+    } catch { /* ignore */ }
+  }
+
+  // ==================== 桌面通知 ====================
+  function notify(title, body) {
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '🍅', silent: false });
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') new Notification(title, { body, icon: '🍅' });
+      });
+    }
+  }
+
+  // ==================== Toast 提示 ====================
+  let toastTimer = null;
+  function showToast(msg, type = '') {
+    clearTimeout(toastTimer);
+    $toast.textContent = msg;
+    $toast.className = 'toast ' + type + ' show';
+    toastTimer = setTimeout(() => {
+      $toast.classList.remove('show');
+    }, 2500);
+  }
+
+  // ==================== UI 更新 ====================
+  function formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updateDisplay() {
+    $timer.textContent = formatTime(state.timeLeft);
+    const progress = state.timeLeft / state.totalTime;
+    $ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+
+    // 根据模式切换颜色
+    const colors = {
+      work: 'var(--tomato)',
+      shortBreak: 'var(--green)',
+      longBreak: 'var(--blue)',
+    };
+    $ring.style.stroke = colors[state.mode];
+
+    // 阶段标签
+    const labels = {
+      work: state.running ? '专注中...' : '准备专注',
+      shortBreak: state.running ? '休息一下' : '准备休息',
+      longBreak: state.running ? '好好放松' : '准备长休',
+    };
+    $phaseLabel.textContent = labels[state.mode];
+  }
+
+  function updateModeButtons() {
+    $modeBtns.forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === state.mode);
+    });
+  }
+
+  function updatePlayButton() {
+    if (state.running) {
+      $btnPlay.innerHTML = '⏸';
+      $btnPlay.classList.add('running');
+      $btnPlay.title = '暂停';
+    } else {
+      $btnPlay.innerHTML = '▶';
+      $btnPlay.classList.remove('running');
+      $btnPlay.title = '开始';
+    }
+  }
+
+  function updateTomatoes() {
+    // 显示最多 12 个番茄
+    const maxShow = 12;
+    const dots = [];
+    for (let i = 0; i < maxShow; i++) {
+      const earned = i < (state.sessionCount % (maxShow + 1));
+      dots.push(`<span class="tomato-dot${earned ? ' earned' : ''}">🍅</span>`);
+    }
+    $tomatoDots.innerHTML = dots.join('');
+
+    const totalToday = state.sessionCount;
+    $sessionLabel.textContent =
+      `今日完成: ${totalToday} 个番茄` +
+      (totalToday > 0 ? ` (约 ${Math.round(totalToday * 25 / 60)} 小时)` : '');
+  }
+
+  function refreshUI() {
+    updateDisplay();
+    updateModeButtons();
+    updatePlayButton();
+    updateTomatoes();
+  }
+
+  // ==================== 计时器控制 ====================
+  function startTimer() {
+    if (state.running) return;
+    state.running = true;
+    updatePlayButton();
+    updateDisplay();
+    $phaseLabel.textContent = ({
+      work: '专注中...',
+      shortBreak: '休息一下',
+      longBreak: '好好放松',
+    })[state.mode];
+    playClick();
+
+    state.intervalId = setInterval(() => {
+      state.timeLeft--;
+      updateDisplay();
+
+      if (state.timeLeft <= 0) {
+        timerFinished();
+      }
+    }, 1000);
+  }
+
+  function pauseTimer() {
+    if (!state.running) return;
+    state.running = false;
+    clearInterval(state.intervalId);
+    state.intervalId = null;
+    updatePlayButton();
+    playClick();
+  }
+
+  function resetTimer() {
+    const wasRunning = state.running;
+    if (state.running) {
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+      state.running = false;
+    }
+    state.timeLeft = DURATIONS[state.mode];
+    state.totalTime = DURATIONS[state.mode];
+    if (wasRunning) playClick();
+    refreshUI();
+    saveState();
+  }
+
+  function skipTimer() {
+    if (state.running) {
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+      state.running = false;
+    }
+    timerFinished();
+  }
+
+  function timerFinished() {
+    // 停止计时
+    if (state.intervalId) {
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+    }
+    state.running = false;
+
+    const finishedMode = state.mode;
+
+    // 如果是专注模式完成，记录番茄
+    if (finishedMode === 'work') {
+      state.sessionCount++;
+      state.sessions.push(Date.now());
+      showToast('🎉 一个番茄完成！干得漂亮！', 'work');
+      notify('🍅 番茄完成！', '专注时间结束，休息一下吧~');
+      updateTomatoes();
+    } else {
+      const breakNames = { shortBreak: '短休', longBreak: '长休' };
+      showToast(`⏰ ${breakNames[finishedMode]}结束！继续加油！`, 'break');
+      notify('⏰ 休息结束', '继续下一个番茄吧！');
+    }
+
+    playAlarm();
+
+    // 自动切换到下一个模式
+    if (finishedMode === 'work') {
+      // 每4个番茄后长休
+      if (state.sessionCount % 4 === 0) {
+        switchMode('longBreak');
+      } else {
+        switchMode('shortBreak');
+      }
+    } else {
+      switchMode('work');
+    }
+
+    updatePlayButton();
+    saveState();
+
+    // 自动开始下一轮（可选：让用户手动开始）
+    // 这里选择自动开始休息，但需要手动开始工作
+    if (state.mode !== 'work') {
+      // 自动开始休息
+      startTimer();
+    }
+  }
+
+  function switchMode(mode) {
+    state.mode = mode;
+    state.timeLeft = DURATIONS[mode];
+    state.totalTime = DURATIONS[mode];
+    refreshUI();
+    saveState();
+  }
+
+  // ==================== 事件绑定 ====================
+  $btnPlay.addEventListener('click', () => {
+    if (state.running) {
+      pauseTimer();
+      saveState();
+    } else {
+      // 如果倒计时已结束（00:00），先重置
+      if (state.timeLeft <= 0) {
+        state.timeLeft = DURATIONS[state.mode];
+        state.totalTime = DURATIONS[state.mode];
+      }
+      startTimer();
+    }
+  });
+
+  $btnReset.addEventListener('click', () => {
+    resetTimer();
+  });
+
+  $btnSkip.addEventListener('click', () => {
+    skipTimer();
+  });
+
+  $modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      if (mode === state.mode) return;
+      if (state.running) {
+        clearInterval(state.intervalId);
+        state.intervalId = null;
+        state.running = false;
+      }
+      switchMode(mode);
+      playClick();
+    });
+  });
+
+  // 键盘快捷键
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    switch (e.code) {
+      case 'Space':
+        e.preventDefault();
+        if (state.running) { pauseTimer(); saveState(); }
+        else {
+          if (state.timeLeft <= 0) {
+            state.timeLeft = DURATIONS[state.mode];
+            state.totalTime = DURATIONS[state.mode];
+          }
+          startTimer();
+        }
+        break;
+      case 'KeyR':
+        resetTimer();
+        break;
+      case 'KeyS':
+        skipTimer();
+        break;
+      case 'Digit1':
+        switchMode('work');
+        break;
+      case 'Digit2':
+        switchMode('shortBreak');
+        break;
+      case 'Digit3':
+        switchMode('longBreak');
+        break;
+    }
+  });
+
+  // ==================== 初始化 ====================
+  function init() {
+    // 尝试加载状态
+    const loaded = loadState();
+    if (!loaded) {
+      // 新的一天，重置
+      state.mode = 'work';
+      state.timeLeft = DURATIONS.work;
+      state.totalTime = DURATIONS.work;
+      state.sessionCount = 0;
+      state.sessions = [];
+    }
+
+    // 确保 timer 不处于运行状态
+    state.running = false;
+    state.intervalId = null;
+
+    refreshUI();
+
+    // 请求通知权限
+    if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+
+    // 页面标题
+    updatePageTitle();
+    setInterval(updatePageTitle, 1000);
+
+    console.log('🍅 番茄钟已就绪！');
+    console.log('  空格键 = 开始/暂停');
+    console.log('  R = 重置  S = 跳过');
+    console.log('  1/2/3 = 切换模式');
+  }
+
+  function updatePageTitle() {
+    if (state.running) {
+      document.title = `${formatTime(state.timeLeft)} - 番茄钟`;
+    } else {
+      document.title = '🍅 番茄钟';
+    }
+  }
+
+  // 页面关闭前保存
+  window.addEventListener('beforeunload', () => {
+    state.running = false;
+    clearInterval(state.intervalId);
+    saveState();
+  });
+
+  // 页面隐藏时保存（移动端切换应用）
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      saveState();
+    }
+  });
+
+  init();
+</script>
+
+</body>
+</html>
